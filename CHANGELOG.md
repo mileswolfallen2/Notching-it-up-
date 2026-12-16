@@ -12,9 +12,11 @@ All notable changes to Notching it up are documented here.
 - A Join button in the Calendar list for Zoom, Google Meet, Microsoft Teams, Webex, Whereby, and Jitsi meetings. It appears 15 minutes before the event starts and stays visible while the meeting is in progress.
 - Hovering the music visualizer in the closed notch now blurs it and shows a play or pause button, so playback can be controlled without opening the notch.
 - Chat in the AI tab, off by default. Turn on “Show chat in the AI tab” in AI settings, then switch between Chat and Usage to ask Apple Intelligence on supported Macs, the Claude, ChatGPT, Antigravity, or Copilot account already signed in for usage, or a local Ollama server. Apple Intelligence has its own on/off switch, and provider and model are configurable in AI settings with a check for Ollama connectivity.
+- Grok Build Plus as a manual AI usage plan option in AI settings.
 
 ### Changed
 
+- Small AI tab polish: smoother Chat/Usage switching and cleaner chat bubble/composer spacing.
 - The unselected top-bar tab hover highlight is taller and rounder; the selected capsule is unchanged.
 - Hover-to-open is now off by default. Turn on "Open notch on hover" in Settings to open the notch by hovering over it.
 - Hovering the closed-notch visualizer no longer opens the notch, so the play or pause control stays usable.

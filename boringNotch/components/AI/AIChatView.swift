@@ -215,14 +215,16 @@ struct AIChatPanel: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 Image(systemName: provider.iconName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.white.opacity(0.06)))
 
                 Text(isConfigured ? "Ask \(provider.label) anything" : "Connect \(provider.label) to chat")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.86))
             }
 
             Text(emptyHint)
@@ -284,15 +286,15 @@ struct AIChatPanel: View {
             .help("Send")
             .accessibilityLabel("Send message")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.white.opacity(0.06))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(Color.white.opacity(composerFocused ? 0.20 : 0.10), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.white.opacity(composerFocused ? 0.22 : 0.10), lineWidth: 1)
         )
     }
 
@@ -361,10 +363,11 @@ private struct AIChatBubble: View {
             Text(message.content)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.white.opacity(isUser ? 0.92 : 0.86))
+                .lineSpacing(1.5)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
                 .background(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(Color.white.opacity(isUser ? 0.12 : 0.045))

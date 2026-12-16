@@ -177,6 +177,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
     case antigravity
     case copilot
     case gemini
+    case grok
     case opencode
 
     var id: String { rawValue }
@@ -189,6 +190,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
         case .antigravity: return "Antigravity"
         case .copilot:     return "Copilot"
         case .gemini:      return "Gemini"
+        case .grok:        return "Grok"
         case .opencode:    return "OpenCode"
         }
     }
@@ -201,6 +203,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
         case .antigravity: return "atom"
         case .copilot:     return "chevron.left.forwardslash.chevron.right"
         case .gemini:      return "diamond.fill"
+        case .grok:        return "bolt.fill"
         case .opencode:    return "brain.head.profile"
         }
     }
@@ -214,6 +217,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
         case .antigravity: return Color(red: 0.60, green: 0.48, blue: 0.98)
         case .copilot:     return Color(red: 0.42, green: 0.62, blue: 0.98)
         case .gemini:      return Color(red: 0.36, green: 0.66, blue: 1.0)
+        case .grok:        return Color(red: 0.92, green: 0.92, blue: 0.94)
         case .opencode:    return Color(red: 0.72, green: 0.72, blue: 0.78)
         }
     }
@@ -226,6 +230,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
         case .antigravity: return "Antigravity"
         case .copilot:     return "GitHub Copilot"
         case .gemini:      return "Google AI Pro"
+        case .grok:        return "Grok Build Plus"
         case .opencode:    return "OpenCode"
         }
     }
@@ -237,7 +242,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
             return 5 * 60 * 60
         case .gemini:
             return 24 * 60 * 60
-        case .cursor, .copilot:
+        case .cursor, .copilot, .grok:
             return 30 * 24 * 60 * 60
         }
     }
@@ -248,7 +253,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
             return "5 hours"
         case .gemini:
             return "24 hours"
-        case .cursor, .copilot:
+        case .cursor, .copilot, .grok:
             return "30 days"
         }
     }
@@ -258,7 +263,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
         switch self {
         case .claude, .codex, .antigravity, .copilot:
             return true
-        case .cursor, .gemini, .opencode:
+        case .cursor, .gemini, .grok, .opencode:
             return false
         }
     }
@@ -275,6 +280,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
         case .copilot:     return "Connect with a GitHub device code"
         case .cursor:      return "Cursor is tracked manually"
         case .gemini:      return "Gemini is tracked manually"
+        case .grok:        return "Grok is tracked manually"
         case .opencode:    return "OpenCode is tracked manually"
         }
     }

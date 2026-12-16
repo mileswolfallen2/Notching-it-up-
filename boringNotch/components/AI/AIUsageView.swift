@@ -66,10 +66,14 @@ struct AIUsageView: View {
         VStack(alignment: .leading, spacing: NotchPanelStyle.spacing) {
             header
 
-            if chatEnabled && mode == .chat {
-                AIChatPanel()
-            } else {
-                usageContent
+            Group {
+                if chatEnabled && mode == .chat {
+                    AIChatPanel()
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                } else {
+                    usageContent
+                        .transition(.opacity)
+                }
             }
         }
         .padding(.horizontal, 3)
@@ -187,7 +191,7 @@ struct AIUsageView: View {
                     Text("Track your AI limits")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Sign in to Claude, ChatGPT, GitHub Copilot, or Antigravity, or show manual plans in AI settings.")
+                    Text("Sign in to a supported provider, or add a manual plan like Grok in AI settings.")
                         .font(.system(size: 10))
                         .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(2)
@@ -539,7 +543,7 @@ struct AIUsageSettings: View {
         } header: {
             Text("Accounts")
         } footer: {
-            Text("Sign in once and Notching it up reads the same usage numbers your provider shows. Tokens stay in this app’s private storage and are only sent to your provider. Cursor, Gemini, and OpenCode are tracked manually.")
+            Text("Sign in once and Notching it up reads the same usage numbers your provider shows. Tokens stay in this app’s private storage and are only sent to your provider. Cursor, Gemini, Grok, and OpenCode are tracked manually.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

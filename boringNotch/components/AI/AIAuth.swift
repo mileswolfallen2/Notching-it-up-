@@ -609,7 +609,7 @@ final class AIAuthService {
             return try await signInAntigravity()
         case .copilot:
             return try await signInCopilot()
-        case .cursor, .gemini, .opencode:
+        case .cursor, .gemini, .grok, .opencode:
             throw AIAuthError.unsupported(provider)
         }
     }
@@ -1053,7 +1053,7 @@ final class AIAuthService {
             updated.updatedAt = Date()
             return updated
 
-        case .copilot, .cursor, .gemini, .opencode:
+        case .copilot, .cursor, .gemini, .grok, .opencode:
             return account
         }
     }

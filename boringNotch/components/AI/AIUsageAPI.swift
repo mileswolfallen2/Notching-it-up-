@@ -32,7 +32,7 @@ enum AIUsageAPI {
             return try await fetchAntigravity(account)
         case .copilot:
             return try await fetchCopilot(account)
-        case .cursor, .gemini, .opencode:
+        case .cursor, .gemini, .grok, .opencode:
             throw AIAuthError.unsupported(provider)
         }
     }
