@@ -2,6 +2,15 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
         <item>
+            <title>0.2.6.4</title>
+            <pubDate>Tue, 29 Dec 2026 22:48:03 -0600</pubDate>
+            <link>https://github.com/mileswolfallen2/Notching-it-up-/releases</link>
+            <sparkle:version>282</sparkle:version>
+            <sparkle:shortVersionString>0.2.6.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/mileswolfallen2/Notching-it-up-/releases/download/0.2.6.4/boringNotch.dmg" length="11058640" type="application/octet-stream" sparkle:edSignature="vRy+TL1koTlAzTdrAV0XvC3naGgkTJkVA0BcvqYndT/9QjHh5fe2qqAVy/i6yj1NScE9OFk+Ut5kEyRkysRNAQ==" />
+        </item>
+    <item>
             <title>0.2.6.3</title>
             <pubDate>Wed, 25 Nov 2026 01:12:32 -0600</pubDate>
             <link>https://github.com/mileswolfallen2/Notching-it-up-/releases</link>
