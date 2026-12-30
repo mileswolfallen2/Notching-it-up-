@@ -465,6 +465,14 @@
 			path = Providers;
 			sourceTree = "<group>";
 		};
+		11D0A0092F00000200ABCDEF /* Weather */ = {
+			isa = PBXGroup;
+			children = (
+				11D0A0072F00000200ABCDEF /* WeatherView.swift */,
+			);
+			path = Weather;
+			sourceTree = "<group>";
+		};
 		11F748672EC9AC9600F841DB /* XPCHelperClient */ = {
 			isa = PBXGroup;
 			children = (
@@ -565,14 +573,6 @@
 				149E0B992C737D40006418B1 /* WebcamView.swift */,
 			);
 			path = Webcam;
-			sourceTree = "<group>";
-		};
-		11D0A0092F00000200ABCDEF /* Weather */ = {
-			isa = PBXGroup;
-			children = (
-				11D0A0072F00000200ABCDEF /* WeatherView.swift */,
-			);
-			path = Weather;
 			sourceTree = "<group>";
 		};
 		14C08BB72C8DE49E000F8AA0 /* Calendar */ = {
@@ -1281,7 +1281,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 281;
+				CURRENT_PROJECT_VERSION = 282;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"boringNotch/Preview Content\"";
 				DEVELOPMENT_TEAM = "";
@@ -1309,7 +1309,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.6.3;
+				MARKETING_VERSION = 0.2.6.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.notchingitup.notchingitup;
 				PRODUCT_NAME = "Notching it up";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1336,7 +1336,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 281;
+				CURRENT_PROJECT_VERSION = 282;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"boringNotch/Preview Content\"";
 				DEVELOPMENT_TEAM = "";
@@ -1363,7 +1363,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.6.3;
+				MARKETING_VERSION = 0.2.6.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.notchingitup.notchingitup;
 				PRODUCT_NAME = "Notching it up";
 				PROVISIONING_PROFILE_SPECIFIER = "";
