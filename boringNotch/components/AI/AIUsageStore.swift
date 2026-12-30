@@ -21,6 +21,8 @@ final class AIUsageStore: ObservableObject {
     @Published private(set) var syncing: Set<AIProvider> = []
     @Published private(set) var lastError: [AIProvider: String] = [:]
     @Published private(set) var lastLiveFetch: Date?
+    /// Individual limits (session, weekly, per model) from the latest sync.
+    @Published private(set) var liveWindows: [AIProvider: [AIUsageWindow]] = [:]
     /// Drives the sign-in sheet from `AIUsageSettings`.
     @Published var authPrompt: AISignInPrompt?
 
@@ -72,24 +74,38 @@ final class AIUsageStore: ObservableObject {
         entries.filter(\.enabled)
     }
 
-    /// Plans the notch should show. Signed-in providers always appear; manual
-    /// plans stay hidden until the user explicitly turns them on.
+    /// Plans the notch should show. Signed-in providers always appear, as do
+    /// plans whose sign-in expired; manual plans stay hidden until the user
+    /// explicitly turns them on.
     var notchEntries: [AIUsageEntry] {
         let showManual = Defaults[.aiShowManualPlans]
         return entries.filter { entry in
             guard entry.enabled else { return false }
-            if accounts[entry.provider] != nil { return true }
+            if accounts[entry.provider] != nil || needsSignIn(entry) { return true }
             return showManual
         }
     }
 
+    /// Visible plans with a trustworthy percentage. An expired sign-in only has
+    /// old numbers, so it must not affect the summary.
+    private var measuredEntries: [AIUsageEntry] {
+        notchEntries.filter { !needsSignIn($0) }
+    }
+
+    /// True when a plan was synced from an account that has since been rejected.
+    func needsSignIn(_ entry: AIUsageEntry) -> Bool {
+        entry.provider.supportsLiveUsage
+            && accounts[entry.provider] == nil
+            && entry.syncError != nil
+    }
+
     var lowestRemaining: Double? {
-        notchEntries.map(\.clampedPercent).min()
+        measuredEntries.map(\.clampedPercent).min()
     }
 
     var lowPlanCount: Int {
         let threshold = Defaults[.aiLowUsageThreshold]
-        return notchEntries.filter { $0.isLow(threshold: threshold) }.count
+        return measuredEntries.filter { $0.isLow(threshold: threshold) }.count
     }
 
     func entry(with id: UUID) -> AIUsageEntry? {
@@ -174,6 +190,7 @@ final class AIUsageStore: ObservableObject {
         bumpEpoch(for: provider)
         AIAccountStore.delete(provider)
         accounts[provider] = nil
+        liveWindows[provider] = nil
         syncing.remove(provider)
         lastError[provider] = nil
 
@@ -205,6 +222,13 @@ final class AIUsageStore: ObservableObject {
             Task { [weak self] in
                 await self?.fetchLive(provider: provider)
             }
+        }
+    }
+
+    /// Syncs every signed-in provider right away.
+    func refreshAll() {
+        for provider in AIProvider.liveProviders where isConnected(provider) {
+            Task { await fetchLive(provider: provider, force: true) }
         }
     }
 
@@ -245,6 +269,7 @@ final class AIUsageStore: ObservableObject {
             case .notSignedIn, .signInExpired:
                 AIAccountStore.delete(provider)
                 accounts[provider] = nil
+                liveWindows[provider] = nil
             default:
                 break
             }
@@ -288,9 +313,25 @@ final class AIUsageStore: ObservableObject {
                 updated[index].lastAlertDate = nil
             }
 
+            liveWindows[provider] = Self.uniqueWindows(usage.windows)
             persist(updated)
             notifyIfNeeded(for: provider)
         }
+    }
+
+    /// Providers can report the same limit twice. Keep the tighter reading.
+    static func uniqueWindows(_ windows: [AIUsageWindow]) -> [AIUsageWindow] {
+        var result: [AIUsageWindow] = []
+        for window in windows {
+            if let index = result.firstIndex(where: { $0.label == window.label }) {
+                if window.percentRemaining < result[index].percentRemaining {
+                    result[index] = window
+                }
+            } else {
+                result.append(window)
+            }
+        }
+        return result
     }
 
     private func syncEntry(with account: AIAccount) {
@@ -326,8 +367,15 @@ final class AIUsageStore: ObservableObject {
     func update(id: UUID, _ change: (inout AIUsageEntry) -> Void) {
         var updated = entries
         guard let index = updated.firstIndex(where: { $0.id == id }) else { return }
-        let previousReset = updated[index].resetDate
+        let previous = updated[index]
+        let previousReset = previous.resetDate
         change(&updated[index])
+        // Editing the numbers by hand turns an expired sign-in into a manual plan.
+        if needsSignIn(previous),
+           updated[index].percentRemaining != previous.percentRemaining
+            || updated[index].resetDate != previousReset {
+            updated[index].syncError = nil
+        }
         updated[index].percentRemaining = updated[index].clampedPercent
         if updated[index].resetDate != previousReset {
             updated[index].lastAlertDate = nil
@@ -437,7 +485,8 @@ final class AIUsageStore: ObservableObject {
 
         if alertsEnabled && notify {
             for entry in updated
-            where entry.enabled && entry.isLow(threshold: threshold) && entry.lastAlertDate == nil {
+            where entry.enabled && !needsSignIn(entry)
+                && entry.isLow(threshold: threshold) && entry.lastAlertDate == nil {
                 postLowUsageAlert(for: entry)
                 if let index = updated.firstIndex(where: { $0.id == entry.id }) {
                     updated[index].lastAlertDate = now

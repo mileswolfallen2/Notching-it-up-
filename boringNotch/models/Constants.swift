@@ -286,7 +286,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Defaults.Serializa
     }
 }
 
-/// How AI usage rings are tinted in the notch.
+/// How AI usage meters are tinted in the notch.
 enum AIUsageColorStyle: String, CaseIterable, Identifiable, Defaults.Serializable {
     case monochrome
     case provider
@@ -391,7 +391,28 @@ struct AIUsageEntry: Codable, Hashable, Identifiable, Defaults.Serializable {
             let minutes = Int(interval.truncatingRemainder(dividingBy: 3600) / 60)
             return minutes == 0 ? "Resets in \(hours)h" : "Resets in \(hours)h \(minutes)m"
         }
-        return "Resets \(resetDate.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+        // A bare weekday is ambiguous once the reset is about a week or more away.
+        if interval < 6 * 24 * 60 * 60 {
+            return "Resets \(resetDate.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+        }
+        return "Resets \(resetDate.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+
+    /// Compact countdown for tight layouts, e.g. "2h 14m", "3d 4h", or "Jan 28".
+    static func shortCountdown(to date: Date, now: Date = .now) -> String {
+        let interval = date.timeIntervalSince(now)
+        if interval <= 0 { return "now" }
+        let minutes = Int(interval / 60)
+        if minutes < 60 { return "\(max(1, minutes))m" }
+        let hours = minutes / 60
+        if hours < 24 {
+            return minutes % 60 == 0 ? "\(hours)h" : "\(hours)h \(minutes % 60)m"
+        }
+        let days = hours / 24
+        if days < 7 {
+            return hours % 24 == 0 ? "\(days)d" : "\(days)d \(hours % 24)h"
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
     static let defaultEntries: [AIUsageEntry] = [
@@ -445,21 +466,6 @@ extension Defaults.Keys {
     static let aiLiveSync = Key<Bool>("aiLiveSync", default: true)
     static let aiLowUsageAlerts = Key<Bool>("aiLowUsageAlerts", default: true)
     static let aiLowUsageThreshold = Key<Double>("aiLowUsageThreshold", default: 20)
-
-    // MARK: AI chat
-    static let aiChatEnabled = Key<Bool>("aiChatEnabled", default: false)
-    static let aiChatUseAppleIntelligence = Key<Bool>("aiChatUseAppleIntelligence", default: true)
-    static let aiChatProvider = Key<AIChatProvider>("aiChatProvider", default: .apple)
-    static let aiChatOllamaBaseURL = Key<String>("aiChatOllamaBaseURL", default: "http://localhost:11434")
-    static let aiChatOllamaModel = Key<String>("aiChatOllamaModel", default: "llama3.2")
-    static let aiChatClaudeModel = Key<String>("aiChatClaudeModel", default: "claude-sonnet-4-5")
-    static let aiChatCodexModel = Key<String>("aiChatCodexModel", default: "gpt-5")
-    static let aiChatAntigravityModel = Key<String>("aiChatAntigravityModel", default: "gemini-2.5-pro")
-    static let aiChatCopilotModel = Key<String>("aiChatCopilotModel", default: "gpt-4.1")
-    static let aiChatSystemPrompt = Key<String>(
-        "aiChatSystemPrompt",
-        default: "You are a concise, helpful assistant in the macOS notch. Keep replies short and practical."
-    )
 
     // MARK: Timer
     static let timerWorkDuration = Key<Int>("timerWorkDuration", default: 25)

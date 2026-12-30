@@ -125,10 +125,10 @@ struct MotionLabView: View {
                 }
 
                 MotionDemoRow(
-                    title: "AI usage ring",
-                    description: "The trim animation used when AI usage percentages update."
+                    title: "AI usage meter",
+                    description: "The fill animation used when AI usage percentages update."
                 ) {
-                    AIRingDemo(replayCycle: replayCycle)
+                    AIMeterDemo(replayCycle: replayCycle)
                 }
 
                 MotionDemoRow(
@@ -493,28 +493,22 @@ private struct SliderDemo: View {
     }
 }
 
-private struct AIRingDemo: View {
+private struct AIMeterDemo: View {
     let replayCycle: Int
     @State private var progress = 0.35
 
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 5)
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(
-                        Color.blue,
-                        style: StrokeStyle(lineWidth: 5, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
+            VStack(alignment: .trailing, spacing: 4) {
                 Text("\(Int((progress * 100).rounded()))%")
                     .font(.caption2.weight(.semibold))
                     .monospacedDigit()
+                NotchMeterBar(value: progress)
             }
-            .frame(width: 58, height: 58)
-            .animation(BoringMotion.animation(.easeOut(duration: 0.55)), value: progress)
+            .padding(8)
+            .frame(width: 120)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black))
+            .foregroundStyle(.white)
 
             Button("Change usage") {
                 progress = progress < 0.5 ? 0.9 : 0.35

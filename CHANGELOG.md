@@ -1,6 +1,28 @@
 # Changelog
 
 All notable changes to Notching it up are documented here.
+## [Unreleased]
+
+### Changed
+
+- Redesigned AI usage panel. Each plan is now a card with a meter for every limit the provider reports, such as session, weekly, and per model, each with its own reset countdown. A refresh button syncs all signed-in accounts at once. The compact option now shows one-line cards in a grid.
+- The Bluetooth panel uses the same cards and meters, shows left, right, and case levels when a device reports them, and explains when Bluetooth is off or access is missing.
+- The Bluetooth live activity shows the battery level when a device connects.
+
+### Removed
+
+- Chat in the AI tab, including its settings and the Apple Intelligence and Ollama backends. New Claude sign-ins no longer request permission to send messages.
+
+### Fixed
+
+- Bluetooth devices no longer appear twice, and speakers and headphones are recognized by device type instead of by name.
+- Battery levels now appear for headsets that macOS leaves out of its system report, and no longer jump between the left, right, and case readings.
+- Bluetooth detection no longer launches a system process every two seconds, and no longer triggers the Bluetooth permission prompt outside setup.
+- Long device names no longer push the Bluetooth live activity off center behind the notch.
+- The Bluetooth settings button opens the Bluetooth pane.
+- A plan whose sign-in expired stays in the AI tab with a prompt to sign in again instead of disappearing.
+- Resets more than a few days away show a date instead of an ambiguous weekday.
+
 ## [0.2.6.3]
 
 ### Added

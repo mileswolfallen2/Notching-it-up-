@@ -1,31 +1,51 @@
 import AppKit
 import SwiftUI
 
-/// Bluetooth audio devices and their battery levels, styled like the other
-/// notch cards (shared chrome, hover feedback, and spring transitions).
+private enum BluetoothSettingsPane: String {
+    case devices = "x-apple.systempreferences:com.apple.BluetoothSettings"
+    case privacy = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Bluetooth"
+
+    func open() {
+        guard let url = URL(string: rawValue) else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
+
+/// Batteries at or below this level are highlighted.
+private let lowBatteryLevel = 20
+
+/// Connected Bluetooth audio devices and their battery levels.
 struct BluetoothDevicesView: View {
     @ObservedObject private var bluetoothManager = BluetoothActivityManager.shared
-    @State private var emptyStateHovering = false
 
-    private var devices: [BluetoothActivityManager.Device] {
-        bluetoothManager.connectedDevices
+    var body: some View {
+        BluetoothDevicesPanel(
+            devices: bluetoothManager.connectedDevices,
+            availability: bluetoothManager.availability
+        )
     }
+}
+
+struct BluetoothDevicesPanel: View {
+    let devices: [BluetoothActivityManager.Device]
+    let availability: BluetoothActivityManager.Availability
+
+    @State private var emptyStateHovering = false
+    @State private var permissionRequester = BluetoothPermissionRequester()
 
     private var detail: String {
-        switch devices.count {
-        case 0: return "None connected"
-        case 1: return "1 connected"
-        default: return "\(devices.count) connected"
+        switch availability {
+        case .poweredOff: return "Bluetooth is off"
+        case .notDetermined, .denied: return "No access"
+        case .ready:
+            guard !devices.isEmpty else { return "None connected" }
+            let connected = "\(devices.count) connected"
+            return lowBatteryCount > 0 ? "\(connected) · \(lowBatteryCount) low" : connected
         }
     }
 
-    private var lowestBattery: Int? {
-        devices.compactMap(\.batteryLevel).min()
-    }
-
-    private var detailTint: Color {
-        if let lowestBattery, lowestBattery <= 20 { return .orange }
-        return NotchPanelStyle.secondaryText
+    private var lowBatteryCount: Int {
+        devices.filter { ($0.batteryLevel ?? 100) <= lowBatteryLevel }.count
     }
 
     var body: some View {
@@ -34,9 +54,9 @@ struct BluetoothDevicesView: View {
                 icon: "headphones",
                 title: "Bluetooth devices",
                 detail: detail,
-                detailTint: detailTint
+                detailTint: lowBatteryCount > 0 ? .orange : NotchPanelStyle.secondaryText
             ) {
-                Button(action: openBluetoothSettings) {
+                Button(action: BluetoothSettingsPane.devices.open) {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.65))
@@ -45,19 +65,26 @@ struct BluetoothDevicesView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Open Bluetooth settings")
+                .accessibilityLabel("Open Bluetooth settings")
             }
 
             if devices.isEmpty {
                 emptyState
             } else {
                 ScrollView {
-                    VStack(spacing: 6) {
+                    LazyVGrid(
+                        columns: Array(
+                            repeating: GridItem(.flexible(), spacing: 8),
+                            count: devices.count > 2 ? 2 : 1
+                        ),
+                        spacing: 8
+                    ) {
                         ForEach(devices) { device in
-                            BluetoothDeviceRow(device: device)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
+                            BluetoothDeviceCard(device: device, narrow: devices.count > 2)
+                                .transition(.opacity)
                         }
                     }
-                    .padding(.vertical, 1)
+                    .padding(1)
                 }
                 .scrollIndicators(.never)
             }
@@ -68,27 +95,55 @@ struct BluetoothDevicesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .animation(
             BoringMotion.animation(.spring(response: 0.32, dampingFraction: 0.82)),
-            value: devices
+            value: devices.map(\.id)
         )
     }
 
+    // MARK: Empty state
+
+    private var emptyCopy: (icon: String, title: String, message: String) {
+        switch availability {
+        case .ready:
+            return (
+                "headphones", "No audio devices",
+                "Connect headphones or speakers to see them here."
+            )
+        case .poweredOff:
+            return (
+                "antenna.radiowaves.left.and.right.slash", "Bluetooth is off",
+                "Turn it on in System Settings to see your devices."
+            )
+        case .notDetermined:
+            return (
+                "lock.fill", "Allow Bluetooth access",
+                "Click to let Notching it up show your headphones and speakers."
+            )
+        case .denied:
+            return (
+                "lock.fill", "Bluetooth access is off",
+                "Turn on Notching it up in Privacy & Security settings."
+            )
+        }
+    }
+
     private var emptyState: some View {
-        Button(action: openBluetoothSettings) {
+        let copy = emptyCopy
+        return Button(action: resolveEmptyState) {
             HStack(spacing: 10) {
                 ZStack {
                     Circle()
                         .fill(Color.white.opacity(0.06))
-                    Image(systemName: "headphones")
+                    Image(systemName: copy.icon)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.white.opacity(0.85))
                 }
                 .frame(width: 34, height: 34)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("No audio devices")
+                    Text(LocalizedStringKey(copy.title))
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Connect headphones or speakers to see them here.")
+                    Text(LocalizedStringKey(copy.message))
                         .font(.system(size: 10))
                         .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(2)
@@ -96,56 +151,50 @@ struct BluetoothDevicesView: View {
 
                 Spacer()
 
-                Image(systemName: "arrow.up.forward.app")
+                Image(systemName: availability == .notDetermined ? "chevron.right" : "arrow.up.forward.app")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white.opacity(emptyStateHovering ? 0.65 : 0.35))
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                    .fill(emptyStateHovering ? Color.white.opacity(0.05) : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        Color.white.opacity(emptyStateHovering ? 0.22 : 0.12),
-                        style: StrokeStyle(lineWidth: 1, dash: [4, 4])
-                    )
-            )
-            .notchHoverShadow(emptyStateHovering)
+            .notchEmptyStateChrome(hovering: emptyStateHovering)
         }
         .buttonStyle(.plain)
         .onHover { emptyStateHovering = $0 }
-        .animation(BoringMotion.animation(.easeOut(duration: 0.15)), value: emptyStateHovering)
-        .help("Open Bluetooth settings")
     }
 
-    private func openBluetoothSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.Bluetooth") else { return }
-        NSWorkspace.shared.open(url)
+    private func resolveEmptyState() {
+        switch availability {
+        case .ready, .poweredOff:
+            BluetoothSettingsPane.devices.open()
+        case .denied:
+            BluetoothSettingsPane.privacy.open()
+        case .notDetermined:
+            Task {
+                _ = await permissionRequester.request()
+                BluetoothActivityManager.shared.refreshDevices()
+            }
+        }
     }
 }
 
-// MARK: - Device row
+// MARK: - Device card
 
-private struct BluetoothDeviceRow: View {
+private struct BluetoothDeviceCard: View {
     let device: BluetoothActivityManager.Device
+    /// Leaves the case level to the tooltip so the name has room.
+    let narrow: Bool
 
     @State private var hovering = false
-    @State private var appeared = false
 
-    private var kindLabel: String {
-        switch device.kind {
-        case .headphones: return "Headphones"
-        case .speaker: return "Speaker"
-        case .other: return "Audio device"
-        }
+    private var isLow: Bool {
+        (device.batteryLevel ?? 100) <= lowBatteryLevel
     }
 
-    private var batteryColor: Color {
-        guard let level = device.batteryLevel else { return NotchPanelStyle.secondaryText }
-        return level <= 20 ? .orange : .white.opacity(0.72)
+    /// Separate readings for devices that report each earbud or the case.
+    private var parts: [(label: String, level: Int)] {
+        let battery = device.battery
+        guard battery.hasParts else { return [] }
+        return [("L", battery.left), ("R", battery.right), ("Case", battery.chargingCase)]
+            .compactMap { part in part.1.map { (part.0, $0) } }
     }
 
     var body: some View {
@@ -153,119 +202,92 @@ private struct BluetoothDeviceRow: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Color.white.opacity(hovering ? 0.10 : 0.06))
-                Image(systemName: device.kind.iconName)
-                    .font(.system(size: 12, weight: .semibold))
+                Image(systemName: device.iconName)
+                    .font(.system(size: 14, weight: .medium))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.white.opacity(0.9))
             }
-            .frame(width: 28, height: 28)
+            .frame(width: 30, height: 30)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(device.name)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(hovering ? 1 : 0.9))
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(device.name)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.95))
+                        .lineLimit(1)
 
-                Text(kindLabel)
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(NotchPanelStyle.secondaryText)
+                    Spacer(minLength: 4)
+
+                    trailingLabel
+                }
+
+                if let level = device.batteryLevel {
+                    NotchMeterBar(
+                        value: Double(level) / 100,
+                        tint: isLow ? .orange : .white.opacity(0.88)
+                    )
+                } else {
+                    Text("Battery not reported")
+                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(NotchPanelStyle.secondaryText)
+                }
             }
-
-            Spacer(minLength: 8)
-
-            batteryBadge
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .bluetoothCardChrome(hovering: hovering)
+        .frame(height: 30)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .notchCardChrome(hovering: hovering)
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Open Bluetooth Settings", action: openBluetoothSettings)
+            Button("Open Bluetooth Settings", action: BluetoothSettingsPane.devices.open)
             Button("Copy Device Name") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(device.name, forType: .string)
             }
         }
-        .help(helpText)
+        .help(summary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 6)
-        .onAppear {
-            withAnimation(BoringMotion.animation(.easeOut(duration: 0.28))) {
-                appeared = true
-            }
-        }
+        .accessibilityLabel(summary)
     }
 
     @ViewBuilder
-    private var batteryBadge: some View {
-        if let level = device.batteryLevel {
-            HStack(spacing: 4) {
-                Image(systemName: batteryIcon(for: level))
-                    .font(.system(size: 11, weight: .semibold))
-                Text("\(level)%")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
+    private var trailingLabel: some View {
+        if !parts.isEmpty {
+            HStack(spacing: 7) {
+                ForEach(narrow && parts.count > 1 ? parts.filter { $0.label != "Case" } : parts, id: \.label) { part in
+                    HStack(spacing: 2) {
+                        Text(part.label)
+                            .foregroundStyle(NotchPanelStyle.secondaryText)
+                        Text("\(part.level)%")
+                            .foregroundStyle(part.level <= lowBatteryLevel ? .orange : .white.opacity(0.85))
+                    }
+                }
             }
-            .foregroundStyle(batteryColor)
-            .animation(BoringMotion.animation(.easeOut(duration: 0.25)), value: level)
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .fixedSize()
+        } else if let level = device.batteryLevel {
+            Text("\(level)%")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(isLow ? .orange : .white)
+                .contentTransition(.numericText())
+                .fixedSize()
+        }
+    }
+
+    private var summary: String {
+        let battery: String
+        if !parts.isEmpty {
+            battery = parts.map { part in
+                let name = part.label == "L" ? "left" : part.label == "R" ? "right" : "case"
+                return "\(name) \(part.level)%"
+            }.joined(separator: ", ")
+        } else if let level = device.batteryLevel {
+            battery = "\(level)% battery"
         } else {
-            Text("Not reported")
-                .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                .foregroundStyle(NotchPanelStyle.secondaryText)
+            battery = "battery not reported"
         }
-    }
-
-    private var helpText: String {
-        if let level = device.batteryLevel {
-            return "\(device.name) — \(kindLabel), \(level)% battery"
-        }
-        return "\(device.name) — \(kindLabel), battery not reported"
-    }
-
-    private var accessibilityLabel: String {
-        if let level = device.batteryLevel {
-            return "\(device.name), \(kindLabel), \(level) percent battery"
-        }
-        return "\(device.name), \(kindLabel), battery not reported"
-    }
-
-    private func batteryIcon(for level: Int) -> String {
-        switch level {
-        case 0..<20: return "battery.0"
-        case 20..<50: return "battery.25"
-        case 50..<75: return "battery.50"
-        case 75..<95: return "battery.75"
-        default: return "battery.100"
-        }
-    }
-
-    private func openBluetoothSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.Bluetooth") else { return }
-        NSWorkspace.shared.open(url)
-    }
-}
-
-// MARK: - Card chrome
-
-private extension View {
-    /// Shared background, border, and hover treatment for device rows.
-    func bluetoothCardChrome(hovering: Bool) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                .fill(hovering ? NotchPanelStyle.hoverBackground : NotchPanelStyle.background)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                .strokeBorder(
-                    hovering ? NotchPanelStyle.hoverBorder : NotchPanelStyle.border,
-                    lineWidth: 1
-                )
-        )
-        .notchHoverShadow(hovering)
-        .scaleEffect(hovering ? 1.01 : 1)
-        .animation(BoringMotion.animation(.spring(response: 0.28, dampingFraction: 0.72)), value: hovering)
+        return "\(device.name), \(device.kind.label), \(battery)"
     }
 }

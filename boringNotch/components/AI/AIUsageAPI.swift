@@ -7,8 +7,9 @@
 
 import Foundation
 
-struct AIUsageWindow: Identifiable, Sendable {
-    let id = UUID()
+struct AIUsageWindow: Identifiable, Equatable, Sendable {
+    /// Stable across syncs so the notch meters animate instead of being rebuilt.
+    var id: String { label }
     let label: String
     let percentRemaining: Double
     let resetDate: Date?
@@ -211,6 +212,8 @@ enum AIUsageAPI {
         "3p-weekly": "Claude Weekly"
     ]
 
+    private static let antigravityOrder = ["gemini-5h", "gemini-weekly", "3p-5h", "3p-weekly"]
+
     private struct AntigravityBucket {
         let id: String
         let percentRemaining: Double
@@ -313,6 +316,11 @@ enum AIUsageAPI {
         // Both endpoints may report the same bucket; keep the most constrained reading.
         let unique = Dictionary(grouping: buckets, by: \.id).compactMap { _, group in
             group.min { $0.percentRemaining < $1.percentRemaining }
+        }
+        // Dictionary order is random, so restore a fixed order for the meters.
+        .sorted {
+            (Self.antigravityOrder.firstIndex(of: $0.id) ?? .max)
+                < (Self.antigravityOrder.firstIndex(of: $1.id) ?? .max)
         }
 
         let windows = unique.map { bucket in

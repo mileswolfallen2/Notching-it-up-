@@ -47,6 +47,75 @@ extension View {
     }
 }
 
+extension View {
+    /// Shared background, border, and hover treatment for cards in notch tabs.
+    func notchCardChrome(hovering: Bool) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
+                .fill(hovering ? NotchPanelStyle.hoverBackground : NotchPanelStyle.background)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
+                .strokeBorder(
+                    hovering ? NotchPanelStyle.hoverBorder : NotchPanelStyle.border,
+                    lineWidth: 1
+                )
+        )
+        .notchHoverShadow(hovering)
+        .animation(BoringMotion.animation(.easeOut(duration: 0.15)), value: hovering)
+    }
+
+    /// Dashed outline used when a notch tab has nothing to show yet.
+    func notchEmptyStateChrome(hovering: Bool) -> some View {
+        padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
+                    .fill(Color.white.opacity(hovering ? 0.05 : 0))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        Color.white.opacity(hovering ? 0.22 : 0.12),
+                        style: StrokeStyle(lineWidth: 1, dash: [4, 4])
+                    )
+            )
+            .contentShape(Rectangle())
+            .notchHoverShadow(hovering)
+            .animation(BoringMotion.animation(.easeOut(duration: 0.15)), value: hovering)
+    }
+}
+
+/// Thin level bar used for AI limits and device batteries.
+struct NotchMeterBar: View {
+    /// Fill amount from 0 to 1.
+    let value: Double
+    var tint: Color = .white.opacity(0.88)
+    var height: CGFloat = 4
+
+    private var fraction: CGFloat {
+        value.isFinite ? CGFloat(min(max(value, 0), 1)) : 0
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.12))
+                if fraction > 0 {
+                    Capsule()
+                        .fill(tint)
+                        // Never narrower than a dot, so a nearly empty meter stays visible.
+                        .frame(width: max(height, geometry.size.width * fraction))
+                }
+            }
+        }
+        .frame(height: height)
+        .animation(BoringMotion.animation(.easeOut(duration: 0.35)), value: fraction)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Icon, title, optional detail, and trailing controls for a notch tab.
 struct NotchPanelHeader<Trailing: View>: View {
     let icon: String

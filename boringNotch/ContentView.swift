@@ -94,7 +94,7 @@ struct ContentView: View {
         } else if Defaults[.bluetoothLiveActivityEnabled]
             && bluetoothManager.activity != nil
             && vm.notchState == .closed && !vm.hideOnClosed {
-            chinWidth += max(130, vm.effectiveClosedNotchHeight + 90)
+            chinWidth += 2 * BluetoothLiveActivityView.sideWidth
         } else if !coordinator.expandingView.show && vm.notchState == .closed
             && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace]
             && !vm.hideOnClosed
@@ -839,6 +839,11 @@ struct BluetoothLiveActivityView: View {
     let activity: BluetoothActivityManager.Activity
     @ObservedObject var vm: BoringViewModel
 
+    /// Both sides use the same width. Otherwise a long device name pushes the
+    /// gap off center and the text ends up behind the physical notch.
+    static let sideWidth: CGFloat = 140
+
+    private var iconSize: CGFloat { max(0, vm.effectiveClosedNotchHeight - 12) }
     private var accentColor: Color {
         activity.connected ? Color.effectiveAccent : .white.opacity(0.6)
     }
@@ -847,43 +852,49 @@ struct BluetoothLiveActivityView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // ── Left: device-type icon ───────────────────────────────────
-            Image(systemName: activity.kind.iconName)
-                .font(.system(size: 14, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(accentColor)
-                .frame(
-                    width: max(0, vm.effectiveClosedNotchHeight - 12),
-                    height: max(0, vm.effectiveClosedNotchHeight - 12)
-                )
-                .contentTransition(.symbolEffect(.replace))
+            // ── Left: device icon and name ───────────────────────────────
+            HStack(spacing: 5) {
+                Image(systemName: activity.iconName)
+                    .font(.system(size: 14, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(accentColor)
+                    .frame(width: iconSize, height: iconSize)
+                    .contentTransition(.symbolEffect(.replace))
 
-            // ── Device name ──────────────────────────────────────────────
-            Text(activity.name)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.9))
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.leading, 5)
-                .contentTransition(.interpolate)
+                Text(activity.name)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .padding(.trailing, 6)
+            .frame(width: Self.sideWidth, alignment: .leading)
 
             // ── Physical notch gap ───────────────────────────────────────
             Rectangle()
                 .fill(.black)
                 .frame(width: vm.closedNotchSize.width)
 
-            // ── Right: status icon ───────────────────────────────────────
-            Image(systemName: statusIcon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(statusColor)
-                .frame(
-                    width: max(0, vm.effectiveClosedNotchHeight - 12),
-                    height: max(0, vm.effectiveClosedNotchHeight - 12)
-                )
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.bounce, value: activity.connected)
+            // ── Right: battery and status ────────────────────────────────
+            HStack(spacing: 4) {
+                if let level = activity.batteryLevel {
+                    Text("\(level)%")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(level <= 20 ? .orange : .white.opacity(0.85))
+                }
+                Image(systemName: statusIcon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(statusColor)
+                    .frame(width: iconSize, height: iconSize)
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: activity.connected)
+            }
+            .frame(width: Self.sideWidth, alignment: .trailing)
         }
         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(activity.name) \(activity.connected ? "connected" : "disconnected")")
         .animation(
             BoringMotion.animation(.spring(response: 0.32, dampingFraction: 0.78)),
             value: activity

@@ -4,6 +4,7 @@
 //
 
 import Combine
+import CoreBluetooth
 import Foundation
 import IOBluetooth
 import SwiftUI
@@ -15,53 +16,71 @@ final class BluetoothActivityManager: ObservableObject {
         case speaker
         case other
 
-        var iconName: String {
+        var label: String {
             switch self {
-            case .headphones:
-                return "headphones"
-            case .speaker:
-                return "speaker.wave.3.fill"
-            case .other:
-                return "wave.3.right"
+            case .headphones: return "Headphones"
+            case .speaker: return "Speaker"
+            case .other: return "Audio device"
             }
         }
     }
 
-    struct Activity: Equatable {
-        let name: String
-        let kind: DeviceKind
-        let connected: Bool
+    /// Battery readings from 1 to 100. Parts the device does not report are nil.
+    struct Battery: Equatable {
+        var single: Int?
+        var left: Int?
+        var right: Int?
+        var chargingCase: Int?
+
+        /// The level that matters while listening: the emptier earbud.
+        var level: Int? {
+            single ?? [left, right].compactMap { $0 }.min() ?? chargingCase
+        }
+
+        var hasParts: Bool { left != nil || right != nil || chargingCase != nil }
     }
 
     struct Device: Identifiable, Equatable {
         let id: String
         let name: String
         let kind: DeviceKind
-        let batteryLevel: Int?
+        let battery: Battery
+
+        var batteryLevel: Int? { battery.level }
+        var iconName: String { BluetoothActivityManager.iconName(for: name, kind: kind) }
     }
 
-    private struct RawDevice: Sendable {
-        let address: String
+    struct Activity: Equatable {
+        let deviceID: String
         let name: String
-        let kind: String
-        let batteryLevel: Int?
+        let kind: DeviceKind
+        let connected: Bool
+        var batteryLevel: Int?
+
+        var iconName: String { BluetoothActivityManager.iconName(for: name, kind: kind) }
+    }
+
+    enum Availability: Equatable {
+        case ready
+        case poweredOff
+        case notDetermined
+        case denied
     }
 
     static let shared = BluetoothActivityManager()
 
     @Published private(set) var activity: Activity?
     @Published private(set) var connectedDevices: [Device] = []
+    @Published private(set) var availability: Availability = .ready
 
     private var pollTask: Task<Void, Never>?
-    private var previousConnectedDevices: [String: (id: String, name: String, kind: DeviceKind, batteryLevel: Int?)] = [:]
     private var dismissTask: Task<Void, Never>?
     private var hasInitialSnapshot = false
-    private var lastDeviceSignature = ""
 
     private init() {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refreshDevices()
+                self?.refreshDevices()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
@@ -72,176 +91,165 @@ final class BluetoothActivityManager: ObservableObject {
         dismissTask?.cancel()
     }
 
-    private func refreshDevices() async {
-        let profileDevices = await Task.detached(priority: .utility) {
-            Self.connectedBluetoothDevices()
-        }.value
-        let devices = merge(
-            directConnectedBluetoothDevices(),
-            with: profileDevices
-        )
-        let signature = devices.map { "\($0.address):\($0.name)" }.sorted().joined(separator: "|")
-        if signature != lastDeviceSignature {
-            lastDeviceSignature = signature
-            NSLog("Bluetooth audio devices changed: \(signature.isEmpty ? "none" : signature)")
+    func refreshDevices() {
+        let current = Self.currentAvailability()
+        if availability != current { availability = current }
+
+        switch current {
+        case .ready:
+            update(with: Self.connectedAudioDevices())
+        case .poweredOff:
+            update(with: [])
+        case .notDetermined, .denied:
+            // Without access nothing is known, so do not announce disconnections.
+            if !connectedDevices.isEmpty { connectedDevices = [] }
+            hasInitialSnapshot = false
         }
-        updateConnectedDevices(devices)
     }
 
-    private func merge(_ directDevices: [RawDevice], with profileDevices: [RawDevice]) -> [RawDevice] {
-        var merged = Dictionary(
-            directDevices.map { ($0.address, $0) },
-            uniquingKeysWith: { _, latest in latest }
-        )
-        for device in profileDevices {
-            merged[device.address] = device
+    // MARK: - Reading devices
+
+    /// Checked before touching IOBluetooth so polling never triggers the
+    /// privacy prompt on its own.
+    private static func currentAvailability() -> Availability {
+        switch CBManager.authorization {
+        case .notDetermined: return .notDetermined
+        case .denied, .restricted: return .denied
+        default: break
         }
-        return Array(merged.values)
+        if let controller = IOBluetoothHostController.default(),
+           controller.powerState == kBluetoothHCIPowerStateOFF {
+            return .poweredOff
+        }
+        return .ready
     }
 
-    private func updateConnectedDevices(_ rawDevices: [RawDevice]) {
-        var currentDevices: [String: (id: String, name: String, kind: DeviceKind, batteryLevel: Int?)] = [:]
-        for raw in rawDevices {
-            let kind: DeviceKind = raw.kind.localizedCaseInsensitiveContains("speaker")
-                ? .speaker
-                : .headphones
-            currentDevices[raw.address] = (
-                id: raw.address,
-                name: raw.name,
+    private static func connectedAudioDevices() -> [Device] {
+        let paired = (IOBluetoothDevice.pairedDevices() ?? []).compactMap { $0 as? IOBluetoothDevice }
+        var seen = Set<String>()
+
+        return paired.compactMap { device -> Device? in
+            guard device.isConnected(),
+                  let id = device.addressString?.lowercased(),
+                  let kind = kind(
+                      majorClass: Int(device.deviceClassMajor),
+                      minorClass: Int(device.deviceClassMinor),
+                      name: device.name ?? ""
+                  ),
+                  seen.insert(id).inserted
+            else { return nil }
+
+            let name = device.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return Device(
+                id: id,
+                name: name.isEmpty ? kind.label : name,
                 kind: kind,
-                batteryLevel: raw.batteryLevel
+                battery: battery(of: device)
             )
         }
-        connectedDevices = currentDevices.values
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            .map { Device(id: $0.id, name: $0.name, kind: $0.kind, batteryLevel: $0.batteryLevel) }
-
-        if !hasInitialSnapshot {
-            hasInitialSnapshot = true
-        } else if let connected = currentDevices.first(where: { previousConnectedDevices[$0.key] == nil }) {
-            showActivity(
-                name: connected.value.name,
-                kind: connected.value.kind,
-                connected: true
-            )
-        } else if let disconnected = previousConnectedDevices.first(where: { currentDevices[$0.key] == nil }) {
-            showActivity(
-                name: disconnected.value.name,
-                kind: disconnected.value.kind,
-                connected: false
-            )
-        }
-
-        previousConnectedDevices = currentDevices
-    }
-
-    private nonisolated static func connectedBluetoothDevices() -> [RawDevice] {
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
-        process.arguments = ["SPBluetoothDataType", "-json"]
-        process.standardOutput = output
-
-        do {
-            try process.run()
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0,
-                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else {
-                return []
-            }
-
-            return extractConnectedDevices(from: object)
-        } catch {
-            NSLog("Bluetooth device lookup failed: \(error.localizedDescription)")
-            return []
+        .sorted {
+            let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
         }
     }
 
-    private func directConnectedBluetoothDevices() -> [RawDevice] {
-        IOBluetoothDevice.pairedDevices().compactMap { item in
-            guard let device = item as? IOBluetoothDevice,
-                  device.isConnected(),
-                  let address = device.addressString,
-                  let name = device.name,
-                  Self.isAudioDevice(name: name, kind: "") else {
-                return nil
+    /// Classifies a device by its Bluetooth class of device, which does not
+    /// depend on what the user named it. Returns nil for non-audio devices.
+    static func kind(majorClass: Int, minorClass: Int, name: String) -> DeviceKind? {
+        if majorClass == 4 {
+            switch minorClass {
+            case 1, 2, 6: return .headphones  // headset, hands-free, headphones
+            case 5, 7, 8, 10: return .speaker  // loudspeaker, portable, car, hi-fi
+            case 4, 11...18: return nil  // microphone, video, and gaming
+            default: return nameKind(name) ?? .other
             }
-
-            let kind = name.localizedCaseInsensitiveContains("speaker") ? "Speaker" : "Headset"
-            return RawDevice(
-                address: address,
-                name: name,
-                kind: kind,
-                batteryLevel: nil
-            )
         }
+        // Some low-energy devices report no class at all, so fall back to the name.
+        return majorClass == 0 ? nameKind(name) : nil
     }
 
-    private nonisolated static func extractConnectedDevices(from value: Any) -> [RawDevice] {
-        var devices: [RawDevice] = []
-        if let dictionary = value as? [String: Any] {
-            if let connected = dictionary["device_connected"] as? [Any] {
-                for case let entry as [String: Any] in connected {
-                    for (name, value) in entry {
-                        guard let details = value as? [String: Any],
-                              let address = details["device_address"] as? String,
-                              let kind = details["device_minorType"] as? String,
-                              isAudioDevice(name: name, kind: kind)
-                        else { continue }
-                        let battery = details.first { key, _ in
-                            key.lowercased().contains("batterylevel")
-                        }.flatMap { batteryLevel(from: $0.value) }
-                        devices.append(
-                            RawDevice(
-                                address: address,
-                                name: name,
-                                kind: kind,
-                                batteryLevel: battery
-                            )
-                        )
-                    }
-                }
-            }
-            for child in dictionary.values {
-                devices.append(contentsOf: extractConnectedDevices(from: child))
-            }
-        } else if let array = value as? [Any] {
-            for child in array {
-                devices.append(contentsOf: extractConnectedDevices(from: child))
-            }
-        }
-        return devices
-    }
-
-    private nonisolated static func batteryLevel(from value: Any) -> Int? {
-        if let number = value as? NSNumber {
-            return min(max(number.intValue, 0), 100)
-        }
-        if let string = value as? String {
-            let digits = string.filter(\.isNumber)
-            if let number = Int(digits) {
-                return min(max(number, 0), 100)
-            }
+    private static func nameKind(_ name: String) -> DeviceKind? {
+        let name = name.lowercased()
+        if ["speaker", "soundbar", "homepod"].contains(where: name.contains) { return .speaker }
+        if ["headphone", "headset", "earbud", "airpods", "buds"].contains(where: name.contains) {
+            return .headphones
         }
         return nil
     }
 
-    private nonisolated static func isAudioDevice(name: String, kind: String) -> Bool {
-        let value = "\(name) \(kind)".lowercased()
-        return value.contains("head")
-            || value.contains("earbud")
-            || value.contains("speaker")
-            || value.contains("soundbar")
-            || value.contains("homepod")
-            || value.contains("airpods")
-            || value.contains("buds")
+    /// macOS has no public API for headset batteries. IOBluetooth exposes them
+    /// through these getters, which also work inside the app sandbox, where
+    /// `system_profiler` returns no devices at all.
+    private static func battery(of device: IOBluetoothDevice) -> Battery {
+        func read(_ key: String) -> Int? {
+            guard device.responds(to: NSSelectorFromString(key)),
+                  let value = (device.value(forKey: key) as? NSNumber)?.intValue
+            else { return nil }
+            return normalizedLevel(value)
+        }
+        return Battery(
+            single: read("batteryPercentSingle") ?? read("batteryPercentCombined"),
+            left: read("batteryPercentLeft"),
+            right: read("batteryPercentRight"),
+            chargingCase: read("batteryPercentCase")
+        )
     }
 
-    private func showActivity(name: String, kind: DeviceKind, connected: Bool) {
+    /// IOBluetooth uses 0 for "not reported".
+    static func normalizedLevel(_ value: Int) -> Int? {
+        (1...100).contains(value) ? value : nil
+    }
+
+    nonisolated static func iconName(for name: String, kind: DeviceKind) -> String {
+        let name = name.lowercased()
+        switch kind {
+        case .headphones:
+            if name.contains("airpods max") { return "airpodsmax" }
+            if name.contains("airpods pro") { return "airpodspro" }
+            if name.contains("airpods") { return "airpods" }
+            if name.contains("buds") { return "earbuds" }
+            return "headphones"
+        case .speaker:
+            return "hifispeaker.fill"
+        case .other:
+            return "wave.3.right"
+        }
+    }
+
+    // MARK: - Changes
+
+    private func update(with devices: [Device]) {
+        let previous = connectedDevices
+        if previous != devices { connectedDevices = devices }
+
+        guard hasInitialSnapshot else {
+            hasInitialSnapshot = true
+            return
+        }
+
+        let previousIDs = Set(previous.map(\.id))
+        let currentIDs = Set(devices.map(\.id))
+        if let connected = devices.first(where: { !previousIDs.contains($0.id) }) {
+            showActivity(for: connected, connected: true)
+        } else if let disconnected = previous.first(where: { !currentIDs.contains($0.id) }) {
+            showActivity(for: disconnected, connected: false)
+        } else if let current = activity, current.connected,
+                  let device = devices.first(where: { $0.id == current.deviceID }),
+                  device.batteryLevel != current.batteryLevel {
+            // The battery level often arrives a moment after the connection.
+            activity?.batteryLevel = device.batteryLevel
+        }
+    }
+
+    private func showActivity(for device: Device, connected: Bool) {
         dismissTask?.cancel()
-        activity = Activity(name: name, kind: kind, connected: connected)
+        activity = Activity(
+            deviceID: device.id,
+            name: device.name,
+            kind: device.kind,
+            connected: connected,
+            batteryLevel: connected ? device.batteryLevel : nil
+        )
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }

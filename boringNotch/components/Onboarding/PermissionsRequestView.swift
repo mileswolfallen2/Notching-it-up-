@@ -202,6 +202,12 @@ final class BluetoothPermissionRequester: NSObject, CBCentralManagerDelegate {
     private var timeoutTask: Task<Void, Never>?
 
     func request() async -> CBManagerAuthorization {
+        if CBManager.authorization != .notDetermined {
+            return CBManager.authorization
+        }
+        // Release an earlier caller instead of leaving it suspended forever.
+        finish()
+
         if manager == nil {
             manager = CBCentralManager(
                 delegate: self,

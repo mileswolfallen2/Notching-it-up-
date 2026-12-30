@@ -2,7 +2,7 @@
 //  AIUsageView.swift
 //  boringNotch
 //
-//  Droppy-style AI plan usage panel for the notch.
+//  AI plan usage panel for the notch, plus its settings pane.
 //
 
 import Defaults
@@ -21,27 +21,12 @@ func openAIUsageSettings() {
 
 // MARK: - Notch panel
 
-private enum AITabMode: String, CaseIterable, Identifiable {
-    case chat
-    case usage
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .chat:  return "Chat"
-        case .usage: return "Usage"
-        }
-    }
-}
-
 struct AIUsageView: View {
     @ObservedObject private var store = AIUsageStore.shared
     @Default(.aiSortByLowest) private var sortByLowest
     @Default(.aiCompactCards) private var compactCards
-    @Default(.aiChatEnabled) private var chatEnabled
-    @Default(.aiChatProvider) private var chatProvider
-    @State private var mode: AITabMode = Defaults[.aiChatEnabled] ? .chat : .usage
+    // Observed so toggling manual plans updates an already open notch.
+    @Default(.aiShowManualPlans) private var showManualPlans
     @State private var emptyStateHovering = false
 
     private var visibleEntries: [AIUsageEntry] {
@@ -52,13 +37,14 @@ struct AIUsageView: View {
     }
 
     private var summaryText: String {
-        guard let lowest = store.lowestRemaining else { return "No plans" }
+        let count = visibleEntries.count
+        guard count > 0 else { return "No plans" }
+        guard let lowest = store.lowestRemaining else { return "Sign-in needed" }
         let lowestText = "lowest \(Int(lowest.rounded()))%"
         if store.lowPlanCount > 0 {
             let lowNoun = store.lowPlanCount == 1 ? "plan low" : "plans low"
             return "\(store.lowPlanCount) \(lowNoun) · \(lowestText)"
         }
-        let count = store.notchEntries.count
         return "\(count) \(count == 1 ? "plan" : "plans") · \(lowestText)"
     }
 
@@ -66,111 +52,61 @@ struct AIUsageView: View {
         VStack(alignment: .leading, spacing: NotchPanelStyle.spacing) {
             header
 
-            Group {
-                if chatEnabled && mode == .chat {
-                    AIChatPanel()
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                } else {
-                    usageContent
-                        .transition(.opacity)
+            if visibleEntries.isEmpty {
+                emptyState
+                Spacer(minLength: 0)
+            } else {
+                // Keeps the countdowns moving while the notch stays open.
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    AIUsageCardStrip(entries: visibleEntries, compact: compactCards)
                 }
             }
         }
         .padding(.horizontal, 3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: chatEnabled) { _, enabled in
-            withAnimation(BoringMotion.animation(.easeOut(duration: 0.16))) {
-                mode = enabled ? .chat : .usage
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var usageContent: some View {
-        if visibleEntries.isEmpty {
-            emptyState
-        } else {
-            TimelineView(.periodic(from: .now, by: 30)) { _ in
-                ScrollView(.horizontal) {
-                    HStack(spacing: compactCards ? 7 : 9) {
-                        ForEach(visibleEntries) { entry in
-                            card(for: entry)
-                        }
-                    }
-                    .padding(.vertical, 1)
-                }
-                .scrollIndicators(.never)
-            }
-        }
-
-        Spacer(minLength: 0)
     }
 
     private var header: some View {
         NotchPanelHeader(
-            icon: chatEnabled && mode == .chat ? "bubble.left.and.bubble.right.fill" : "sparkles",
-            title: chatEnabled && mode == .chat ? "AI Chat" : "AI Usage",
-            detail: chatEnabled && mode == .chat ? chatProvider.label : summaryText,
-            detailTint: .white.opacity(mode == .usage && store.lowPlanCount > 0 ? 0.9 : 0.42)
+            icon: "sparkles",
+            title: "AI usage",
+            detail: summaryText,
+            detailTint: store.lowPlanCount > 0 ? .orange : NotchPanelStyle.secondaryText
         ) {
             HStack(spacing: 4) {
-                if chatEnabled { modeSwitch }
-
-                if mode == .usage && !store.syncing.isEmpty {
+                if !store.syncing.isEmpty {
                     ProgressView()
                         .controlSize(.mini)
                         .scaleEffect(0.7)
-                }
-
-                Button {
-                    openAIUsageSettings()
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.65))
-                        .padding(4)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Configure AI")
-            }
-        }
-    }
-
-    private var modeSwitch: some View {
-        HStack(spacing: 1) {
-            ForEach(AITabMode.allCases) { item in
-                Button {
-                    withAnimation(BoringMotion.animation(.easeOut(duration: 0.16))) {
-                        mode = item
+                        .accessibilityLabel("Syncing usage")
+                } else if !store.accounts.isEmpty {
+                    headerButton("arrow.clockwise", label: "Refresh usage") {
+                        store.refreshAll()
                     }
-                } label: {
-                    Text(item.label)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(mode == item ? .white.opacity(0.9) : .white.opacity(0.42))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(mode == item ? Color.white.opacity(0.12) : Color.clear)
-                        )
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(item.label) view")
+
+                headerButton("slider.horizontal.3", label: "AI usage settings") {
+                    openAIUsageSettings()
+                }
             }
         }
-        .padding(2)
-        .background(Capsule().fill(Color.white.opacity(0.05)))
     }
 
-    @ViewBuilder
-    private func card(for entry: AIUsageEntry) -> some View {
-        if compactCards {
-            AICompactUsageCard(entry: entry)
-        } else {
-            AIUsageCard(entry: entry)
+    private func headerButton(
+        _ icon: String,
+        label: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.65))
+                .padding(4)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private var emptyState: some View {
@@ -203,190 +139,301 @@ struct AIUsageView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white.opacity(emptyStateHovering ? 0.65 : 0.35))
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                    .fill(emptyStateHovering ? Color.white.opacity(0.05) : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        Color.white.opacity(emptyStateHovering ? 0.22 : 0.12),
-                        style: StrokeStyle(lineWidth: 1, dash: [4, 4])
-                    )
-            )
-            .notchHoverShadow(emptyStateHovering)
+            .notchEmptyStateChrome(hovering: emptyStateHovering)
         }
         .buttonStyle(.plain)
         .onHover { emptyStateHovering = $0 }
-        .animation(BoringMotion.animation(.easeOut(duration: 0.15)), value: emptyStateHovering)
     }
 }
 
-// MARK: - Usage ring card
+// MARK: - Usage cards
+
+/// Lays out plan cards. Shared by the notch and the settings preview.
+private struct AIUsageCardStrip: View {
+    let entries: [AIUsageEntry]
+    let compact: Bool
+
+    private let spacing: CGFloat = 8
+
+    var body: some View {
+        if compact {
+            ScrollView(.vertical) {
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.flexible(), spacing: spacing),
+                        count: min(max(entries.count, 1), 3)
+                    ),
+                    spacing: spacing
+                ) {
+                    ForEach(entries) { AIUsageCard(entry: $0, compact: true) }
+                }
+                .padding(1)
+            }
+            .scrollIndicators(.never)
+        } else {
+            ScrollView(.horizontal) {
+                HStack(spacing: spacing) {
+                    ForEach(entries) { entry in
+                        AIUsageCard(entry: entry, compact: false)
+                            .containerRelativeFrame(.horizontal) { length, _ in
+                                cardWidth(in: length - 2)
+                            }
+                    }
+                }
+                .padding(1)
+            }
+            .scrollIndicators(.never)
+        }
+    }
+
+    /// Up to three cards share the full width. With more, the next card peeks in
+    /// from the edge to show that the row scrolls.
+    private func cardWidth(in length: CGFloat) -> CGFloat {
+        let count = CGFloat(entries.count)
+        guard entries.count > 3 else {
+            return max(0, (length - spacing * (count - 1)) / max(count, 1))
+        }
+        return max(0, length * 0.3)
+    }
+}
 
 private struct AIUsageCard: View {
     let entry: AIUsageEntry
+    let compact: Bool
 
     @ObservedObject private var store = AIUsageStore.shared
     @Default(.aiColorStyle) private var colorStyle
-    @State private var appeared = false
+    @Default(.aiLowUsageThreshold) private var lowThreshold
     @State private var hovering = false
 
-    private var progress: CGFloat {
-        CGFloat(entry.clampedPercent / 100)
+    /// The most meters a full-size card has room for.
+    private static let maxMeters = 3
+    private static let compactContentHeight: CGFloat = 28
+
+    private var windows: [AIUsageWindow] {
+        store.liveWindows[entry.provider] ?? []
+    }
+
+    private var needsSignIn: Bool { store.needsSignIn(entry) }
+
+    /// Every reported limit, or the tightest ones when they do not all fit.
+    private var meters: [AIUsageWindow] {
+        guard !windows.isEmpty else {
+            return [
+                AIUsageWindow(
+                    label: "Remaining",
+                    percentRemaining: entry.clampedPercent,
+                    resetDate: entry.resetDate
+                )
+            ]
+        }
+        guard windows.count > Self.maxMeters else { return windows }
+        let tightest = Set(
+            windows
+                .sorted { $0.percentRemaining < $1.percentRemaining }
+                .prefix(Self.maxMeters)
+                .map(\.id)
+        )
+        return windows.filter { tightest.contains($0.id) }
     }
 
     private var percentageText: String {
-        "\(Int(entry.clampedPercent.rounded()))%"
-    }
-
-    private var ringColor: Color {
-        colorStyle.color(for: entry.provider, percentRemaining: entry.clampedPercent)
+        Self.percent(entry.clampedPercent)
     }
 
     var body: some View {
-        VStack(spacing: 7) {
-            ring
+        Group {
+            if needsSignIn {
+                Button(action: openAIUsageSettings) { signInContent }
+                    .buttonStyle(.plain)
+            } else if compact {
+                compactContent
+            } else {
+                fullContent
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity, alignment: .topLeading)
+        .notchCardChrome(hovering: hovering)
+        .onHover { hovering = $0 }
+        .contextMenu { AIUsageCardMenu(entry: entry) }
+        .help(helpText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(helpText)
+        .accessibilityAddTraits(needsSignIn ? .isButton : [])
+        .accessibilityAction {
+            if needsSignIn { openAIUsageSettings() }
+        }
+    }
+
+    // MARK: Layouts
+
+    private var fullContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title {
+                Text(percentageText)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(headlineColor)
+                    .contentTransition(.numericText())
+            }
+
+            if meters.count < Self.maxMeters {
+                Text(entry.displayPlanName)
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(NotchPanelStyle.secondaryText)
+                    .lineLimit(1)
+                    .padding(.top, 1)
+            }
+
+            Spacer(minLength: 5)
+
+            VStack(spacing: 5) {
+                ForEach(meters) { meter in
+                    meterRow(meter)
+                }
+            }
+        }
+    }
+
+    private var compactContent: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            title {
+                HStack(spacing: 5) {
+                    if let reset = entry.resetDate {
+                        Text(AIUsageEntry.shortCountdown(to: reset))
+                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .foregroundStyle(NotchPanelStyle.secondaryText)
+                    }
+                    Text(percentageText)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(headlineColor)
+                        .contentTransition(.numericText())
+                }
+                .monospacedDigit()
+                .fixedSize()
+            }
+
+            NotchMeterBar(value: entry.clampedPercent / 100, tint: tint(for: entry.clampedPercent))
+        }
+        .frame(height: Self.compactContentHeight, alignment: .top)
+    }
+
+    private var signInContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title { EmptyView() }
+
+            if !compact { Spacer(minLength: 5) }
+
+            HStack(spacing: 4) {
+                Text(compact ? "Sign in again" : "Your sign-in expired. Sign in again to see live usage.")
+                    .lineLimit(compact ? 1 : 3)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+            }
+            .font(.system(size: 10, weight: .medium, design: .rounded))
+            .foregroundStyle(.white.opacity(hovering ? 0.8 : 0.55))
+        }
+        .frame(height: compact ? Self.compactContentHeight : nil, alignment: .top)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Pieces
+
+    private func title<Trailing: View>(@ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: entry.provider.iconName)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(colorStyle == .provider ? entry.provider.tint : .white.opacity(0.75))
+                .frame(width: 14)
 
             Text(entry.provider.label)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(hovering ? 1 : 0.85))
+                .foregroundStyle(.white.opacity(0.95))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(width: 106, height: 104)
-        .aiUsageCardChrome(hovering: hovering)
-        .onHover { hovering = $0 }
-        .contextMenu { AIUsageCardMenu(entry: entry) }
-        .help(helpText)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(entry.provider.label), \(percentageText) remaining, \(entry.resetText)")
-    }
+                .minimumScaleFactor(0.85)
 
-    private var ring: some View {
-        ZStack {
-            Circle()
-                .stroke(Color.white.opacity(0.12), lineWidth: 4)
-
-            Circle()
-                .trim(from: 0, to: appeared ? progress : 0)
-                .stroke(
-                    ringColor,
-                    style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .animation(BoringMotion.animation(.easeOut(duration: 0.65)), value: appeared)
-                .animation(BoringMotion.animation(.easeOut(duration: 0.35)), value: entry.clampedPercent)
-
-            Text(percentageText)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .contentTransition(.numericText())
-        }
-        .frame(width: 62, height: 62)
-        .onAppear { appeared = true }
-    }
-
-    private var helpText: String {
-        var text = "\(entry.provider.label) — \(percentageText) remaining. \(entry.resetText)."
-        if let error = store.error(for: entry.provider) {
-            text += " \(error)"
-        }
-        return text
-    }
-}
-
-private struct AICompactUsageCard: View {
-    let entry: AIUsageEntry
-
-    @ObservedObject private var store = AIUsageStore.shared
-    @Default(.aiColorStyle) private var colorStyle
-    @State private var appeared = false
-    @State private var hovering = false
-
-    private var progress: CGFloat {
-        CGFloat(entry.clampedPercent / 100)
-    }
-
-    private var percentageText: String {
-        "\(Int(entry.clampedPercent.rounded()))%"
-    }
-
-    private var ringColor: Color {
-        colorStyle.color(for: entry.provider, percentRemaining: entry.clampedPercent)
-    }
-
-    var body: some View {
-        VStack(spacing: 5) {
-            ZStack {
-                Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 3)
-
-                Circle()
-                    .trim(from: 0, to: appeared ? progress : 0)
-                    .stroke(
-                        ringColor,
-                        style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .animation(BoringMotion.animation(.easeOut(duration: 0.55)), value: appeared)
-                    .animation(BoringMotion.animation(.easeOut(duration: 0.35)), value: entry.clampedPercent)
-
-                Text(percentageText)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText())
+            if needsSignIn || store.error(for: entry.provider) != nil {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.orange)
             }
-            .frame(width: 46, height: 46)
-            .onAppear { appeared = true }
 
-            Text(entry.provider.label)
-                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(hovering ? 1 : 0.85))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+
+            trailing()
         }
-        .frame(width: 84, height: 80)
-        .aiUsageCardChrome(hovering: hovering)
-        .onHover { hovering = $0 }
-        .contextMenu { AIUsageCardMenu(entry: entry) }
-        .help(helpText)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(entry.provider.label), \(percentageText) remaining, \(entry.resetText)")
+        // Keeps titles aligned between cards with and without a percentage.
+        .frame(height: compact ? 15 : 19)
+    }
+
+    private func meterRow(_ meter: AIUsageWindow) -> some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 5) {
+                Text(meter.label)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Group {
+                    if let reset = meter.resetDate {
+                        Text(AIUsageEntry.shortCountdown(to: reset))
+                            .foregroundStyle(NotchPanelStyle.secondaryText)
+                    }
+                    // A single meter would only repeat the headline number.
+                    if meters.count > 1 {
+                        Text(Self.percent(meter.percentRemaining))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .frame(minWidth: 24, alignment: .trailing)
+                    }
+                }
+                .monospacedDigit()
+                .fixedSize()
+            }
+            .font(.system(size: 9, weight: .medium, design: .rounded))
+
+            NotchMeterBar(
+                value: meter.percentRemaining / 100,
+                tint: tint(for: meter.percentRemaining)
+            )
+        }
+    }
+
+    private var headlineColor: Color {
+        entry.isLow(threshold: lowThreshold) ? .orange : .white
+    }
+
+    private func tint(for percent: Double) -> Color {
+        colorStyle.color(for: entry.provider, percentRemaining: percent)
+    }
+
+    private static func percent(_ value: Double) -> String {
+        "\(Int(value.rounded()))%"
     }
 
     private var helpText: String {
-        var text = "\(entry.provider.label) — \(percentageText) remaining. \(entry.resetText)."
-        if let error = store.error(for: entry.provider) {
-            text += " \(error)"
+        if needsSignIn {
+            return "\(entry.provider.label). Your sign-in expired. Sign in again to see live usage."
         }
-        return text
-    }
-}
 
-// MARK: - Card chrome
-
-private extension View {
-    /// Shared background, border, and hover treatment for AI usage cards.
-    func aiUsageCardChrome(hovering: Bool) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                .fill(hovering ? NotchPanelStyle.hoverBackground : NotchPanelStyle.background)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NotchPanelStyle.cornerRadius, style: .continuous)
-                .strokeBorder(
-                    hovering ? NotchPanelStyle.hoverBorder : NotchPanelStyle.border,
-                    lineWidth: 1
-                )
-        )
-        .notchHoverShadow(hovering)
-        .scaleEffect(hovering ? 1.02 : 1)
-        .animation(BoringMotion.animation(.spring(response: 0.28, dampingFraction: 0.72)), value: hovering)
+        var parts = ["\(entry.provider.label), \(entry.displayPlanName)"]
+        if windows.isEmpty {
+            parts.append("\(percentageText) remaining. \(entry.resetText)")
+        } else {
+            parts += windows.map { window in
+                let reset = window.resetDate.map {
+                    ", resets \($0.formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
+                } ?? ""
+                return "\(window.label): \(Self.percent(window.percentRemaining)) remaining\(reset)"
+            }
+        }
+        if let error = store.error(for: entry.provider) {
+            parts.append(error)
+        }
+        return parts.joined(separator: "\n")
     }
 }
 
@@ -415,21 +462,24 @@ private struct AIUsageCardMenu: View {
             Divider()
         }
 
-        Button("Mark as full") {
-            store.setPercent(id: entry.id, to: 100)
-        }
-        Button("Used 5%") {
-            store.decrement(id: entry.id, by: 5)
-        }
-        Button("Used 10%") {
-            store.decrement(id: entry.id, by: 10)
-        }
-        Button("Reset in 5 hours") {
-            store.update(id: entry.id) {
-                $0.resetDate = Date().addingTimeInterval(5 * 60 * 60)
+        // The next sync would overwrite manual changes to a live plan.
+        if !store.isConnected(entry.provider) {
+            Button("Mark as full") {
+                store.setPercent(id: entry.id, to: 100)
             }
+            Button("Used 5%") {
+                store.decrement(id: entry.id, by: 5)
+            }
+            Button("Used 10%") {
+                store.decrement(id: entry.id, by: 10)
+            }
+            Button("Reset in \(entry.provider.resetIntervalLabel)") {
+                store.update(id: entry.id) {
+                    $0.resetDate = $0.defaultResetDate
+                }
+            }
+            Divider()
         }
-        Divider()
         Button("Open AI settings") {
             openAIUsageSettings()
         }
@@ -490,7 +540,6 @@ struct AIUsageSettings: View {
     var body: some View {
         Form {
             connectionSection
-            AIChatSettingsSection()
             overviewSection
             displaySection
             automationSection
@@ -533,9 +582,7 @@ struct AIUsageSettings: View {
                     Spacer()
 
                     Button("Refresh now") {
-                        for provider in AIProvider.liveProviders where store.isConnected(provider) {
-                            Task { await store.fetchLive(provider: provider, force: true) }
-                        }
+                        store.refreshAll()
                     }
                     .controlSize(.small)
                 }
@@ -641,28 +688,15 @@ struct AIUsageSettings: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    if previewEntries.isEmpty {
-                        Text("No plans visible")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.45))
-                            .padding(.vertical, 30)
-                            .padding(.horizontal, 12)
-                    } else {
-                        ForEach(previewEntries) { entry in
-                            if compactCards {
-                                AICompactUsageCard(entry: entry)
-                            } else {
-                                AIUsageCard(entry: entry)
-                            }
-                        }
-                    }
-                }
-                .padding(10)
+            if previewEntries.isEmpty {
+                Text("No plans visible")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(maxWidth: .infinity, minHeight: 60)
+            } else {
+                AIUsageCardStrip(entries: previewEntries, compact: compactCards)
+                    .frame(height: 106)
             }
-            .scrollIndicators(.never)
-            .frame(height: compactCards ? 100 : 124)
         }
         .padding(10)
         .background(
@@ -680,9 +714,9 @@ struct AIUsageSettings: View {
     private var displaySection: some View {
         Section {
             Toggle("Sort by lowest remaining", isOn: $sortByLowest)
-            Toggle("Compact rings", isOn: $compactCards)
+            Toggle("Compact cards", isOn: $compactCards)
 
-            Picker("Ring color", selection: $colorStyle) {
+            Picker("Meter color", selection: $colorStyle) {
                 ForEach(AIUsageColorStyle.allCases) { style in
                     Text(style.label).tag(style)
                 }
@@ -693,7 +727,7 @@ struct AIUsageSettings: View {
         } header: {
             Text("Display")
         } footer: {
-            Text("Sorting, card size, and ring color apply to the notch panel and the preview above.")
+            Text("Sorting, card size, and meter color apply to the notch panel and the preview above.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

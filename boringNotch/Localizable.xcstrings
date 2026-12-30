@@ -710,28 +710,12 @@
         }
       }
     },
-    "%@ is thinking…" : {
-
-    },
-    "%@ view" : {
-
-    },
-    "%@, %@ remaining, %@" : {
+    "%@ %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@, %2$@ remaining, %3$@"
-          }
-        }
-      }
-    },
-    "%@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$@"
+            "value" : "%1$@ %2$@"
           }
         }
       }
@@ -2683,9 +2667,6 @@
     "Animate Bluetooth connections" : {
 
     },
-    "Antigravity" : {
-
-    },
     "App icon" : {
       "localizations" : {
         "ar" : {
@@ -2885,15 +2866,6 @@
           }
         }
       }
-    },
-    "Apple Intelligence is off. Turn the switch above back on to use it for chat." : {
-
-    },
-    "Apple Intelligence requires macOS 26 or later on a supported Mac. Choose another provider for now." : {
-
-    },
-    "Ask %@ anything" : {
-
     },
     "Auto-scroll to next event" : {
       "localizations" : {
@@ -3509,6 +3481,9 @@
           }
         }
       }
+    },
+    "Battery not reported" : {
+
     },
     "Battery Settings" : {
       "localizations" : {
@@ -4625,24 +4600,6 @@
         }
       }
     },
-    "Chat" : {
-
-    },
-    "Chat appears in the AI tab next to usage. It reuses the Claude, ChatGPT, Antigravity, and Copilot sign-ins above. Apple Intelligence and Ollama answer on this Mac." : {
-
-    },
-    "Chat is off by default. Turn on “Show chat in the AI tab” above to use it." : {
-
-    },
-    "Chat provider: %@" : {
-
-    },
-    "ChatGPT" : {
-
-    },
-    "Check connection" : {
-
-    },
     "Check for Updates…" : {
       "localizations" : {
         "ar" : {
@@ -4744,9 +4701,6 @@
       }
     },
     "Checking your account…" : {
-
-    },
-    "Checking…" : {
 
     },
     "Choose a Music Source" : {
@@ -5049,16 +5003,10 @@
         }
       }
     },
-    "Choose chat provider" : {
-
-    },
     "Choose the tabs you want to see in the notch. You can change this later in Settings." : {
 
     },
     "Choose what to use" : {
-
-    },
-    "Choose which provider answers chat" : {
 
     },
     "Choose which service to use when sharing files from the shelf. Click the shelf button to select files, or drag files onto it to share immediately." : {
@@ -5267,9 +5215,6 @@
     "City" : {
 
     },
-    "Claude" : {
-
-    },
     "Clear" : {
 
     },
@@ -5375,9 +5320,6 @@
           }
         }
       }
-    },
-    "Clears the current conversation" : {
-
     },
     "Click to copy to clipboard" : {
 
@@ -5988,22 +5930,13 @@
         }
       }
     },
-    "Compact rings" : {
-
-    },
-    "Configure AI" : {
+    "Compact cards" : {
 
     },
     "Configure weather" : {
 
     },
     "Connect" : {
-
-    },
-    "Connect %@ to chat" : {
-
-    },
-    "Connect headphones or speakers to see them here." : {
 
     },
     "Continue" : {
@@ -6110,9 +6043,6 @@
 
     },
     "Copied" : {
-
-    },
-    "Copilot" : {
 
     },
     "Copy Device Name" : {
@@ -7243,9 +7173,6 @@
           }
         }
       }
-    },
-    "Default provider" : {
-
     },
     "Deletes the saved note" : {
 
@@ -11517,9 +11444,6 @@
     "Hover the heart to check the shared highlight animation." : {
 
     },
-    "http://localhost:11434" : {
-
-    },
     "https://github.com/pear-devs/pear-desktop" : {
       "localizations" : {
         "ar" : {
@@ -13876,7 +13800,7 @@
         }
       }
     },
-    "Message %@" : {
+    "Meter color" : {
 
     },
     "Mic %@" : {
@@ -14178,12 +14102,6 @@
           }
         }
       }
-    },
-    "Model" : {
-
-    },
-    "Model overrides" : {
-
     },
     "More" : {
       "localizations" : {
@@ -14797,16 +14715,10 @@
         }
       }
     },
-    "New chat" : {
-
-    },
     "Next step" : {
 
     },
     "No AI plans added yet" : {
-
-    },
-    "No audio devices" : {
 
     },
     "No custom animation available" : {
@@ -15415,9 +15327,6 @@
           }
         }
       }
-    },
-    "Not reported" : {
-
     },
     "Notch and navigation" : {
 
@@ -18181,7 +18090,7 @@
     "Reset app" : {
 
     },
-    "Reset in 5 hours" : {
+    "Reset in %@" : {
 
     },
     "Reset Notching it up?" : {
@@ -18529,9 +18438,6 @@
 
     },
     "Retry" : {
-
-    },
-    "Ring color" : {
 
     },
     "Running" : {
@@ -18941,16 +18847,7 @@
         }
       }
     },
-    "Send" : {
-
-    },
-    "Send message" : {
-
-    },
     "Send test notification" : {
-
-    },
-    "Server" : {
 
     },
     "Sessions before long break: %lld" : {
@@ -20822,10 +20719,10 @@
     "Sign in from Accounts above to keep this plan in sync automatically." : {
 
     },
-    "Sign in once and Notching it up reads the same usage numbers your provider shows. Tokens stay in this app’s private storage and are only sent to your provider. Cursor, Gemini, and OpenCode are tracked manually." : {
+    "Sign in once and Notching it up reads the same usage numbers your provider shows. Tokens stay in this app’s private storage and are only sent to your provider. Cursor, Gemini, Grok, and OpenCode are tracked manually." : {
 
     },
-    "Sign in to Claude, ChatGPT, GitHub Copilot, or Antigravity, or show manual plans in AI settings." : {
+    "Sign in to a supported provider, or add a manual plan like Grok in AI settings." : {
 
     },
     "Sign out" : {
@@ -21246,7 +21143,7 @@
     "Sort by lowest remaining" : {
 
     },
-    "Sorting, card size, and ring color apply to the notch panel and the preview above." : {
+    "Sorting, card size, and meter color apply to the notch panel and the preview above." : {
 
     },
     "Speed" : {
@@ -21453,15 +21350,6 @@
 
     },
     "Starts or pauses the current Pomodoro phase" : {
-
-    },
-    "Status" : {
-
-    },
-    "Stop reply" : {
-
-    },
-    "Stop replying" : {
 
     },
     "Stopped" : {
@@ -21678,6 +21566,9 @@
     "Synced automatically" : {
 
     },
+    "Syncing usage" : {
+
+    },
     "System" : {
       "localizations" : {
         "ar" : {
@@ -21877,9 +21768,6 @@
           }
         }
       }
-    },
-    "System prompt" : {
-
     },
     "Tabs" : {
 
@@ -22422,9 +22310,6 @@
           }
         }
       }
-    },
-    "Type a message, then press Return to send" : {
-
     },
     "Type a note. Changes are saved automatically." : {
 
@@ -24374,6 +24259,9 @@
           }
         }
       }
+    },
+    "Your sign-in expired. Sign in again to see live usage." : {
+
     },
     "YouTube Music requires this third-party app to be installed: " : {
       "localizations" : {
